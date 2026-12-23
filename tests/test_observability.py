@@ -47,6 +47,24 @@ def test_observability_get_endpoints(client, db_session):
     assert "Conflict detected" in ui.text
 
 
+def test_ui_normalizes_agent_name_for_timeline_status(client):
+    ui = client.get("/ui")
+
+    assert ui.status_code == 200
+    assert ".replace('_agent','')" in ui.text
+
+
+def test_ui_resets_case_scoped_state_when_creating_case(client):
+    ui = client.get("/ui")
+
+    assert ui.status_code == 200
+    assert "function resetCaseView(caseId)" in ui.text
+    assert "apiStatus=null;apiReport=null;apiLogs=[];apiHumanReviews=[];apiEvidence=[];apiTimeline=[];docs=[]" in ui.text
+    assert "document.querySelectorAll('.agentcard .status')" in ui.text
+    assert "resetCaseView(apiCaseId)" in ui.text
+    assert "if(caseId!==apiCaseId)return" in ui.text
+
+
 def test_status_reports_stage1_agents_running_concurrently(db_session):
     case_id = uuid.uuid4()
     db_session.add(Case(case_id=case_id))

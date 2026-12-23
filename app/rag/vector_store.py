@@ -12,8 +12,10 @@ class VectorStore(ABC):
 
 
 class PgVectorStore(VectorStore):
+    _case_vectors: dict[str, dict[str, list[float]]] = {}
+
     def __init__(self):
-        self._vectors: dict[str, dict[str, list[float]]] = {}
+        self._vectors = self._case_vectors
 
     def build_or_update(self, case_id: str, keys: list[str], vectors: list[list[float]]) -> list[str]:
         case_vectors = self._vectors.setdefault(case_id, {})

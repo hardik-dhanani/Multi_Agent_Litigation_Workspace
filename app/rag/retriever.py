@@ -18,7 +18,21 @@ class Retriever:
         query_vector = self.embedder.embed([query])[0]
         matches = self.vector_store.search(str(case_id), query_vector, limit)
         if not matches:
-            return []
+            stored_chunks = self.db.scalars(
+                select(DocumentChunk).where(DocumentChunk.case_id == case_id)
+            ).all()
+            if not stored_chunks:
+                return []
+
+            vectors = self.embedder.embed([chunk.text for chunk in stored_chunks])
+            self.vector_store.build_or_update(
+                str(case_id),
+                [str(chunk.chunk_id) for chunk in stored_chunks],
+                vectors,
+            )
+            matches = self.vector_store.search(str(case_id), query_vector, limit)
+            if not matches:
+                return []
 
         chunk_ids = [uuid.UUID(key) for key, _ in matches]
         chunks = {

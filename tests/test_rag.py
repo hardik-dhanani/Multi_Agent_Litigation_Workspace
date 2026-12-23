@@ -59,6 +59,47 @@ def test_evidence_citations_present(db_session, fake_llm, fake_embedder):
     assert all(p["passage_text"] for p in passages)
 
 
+def test_retriever_rebuilds_empty_vector_index_from_stored_chunks(db_session, fake_embedder):
+    case_id = uuid.uuid4()
+    doc_id = uuid.uuid4()
+    chunk_id = uuid.uuid4()
+    db_session.add(Case(case_id=case_id))
+    db_session.flush()
+    db_session.add(
+        Document(
+            doc_id=doc_id,
+            case_id=case_id,
+            file_name="reindex.txt",
+            size_bytes=20,
+            status="indexed",
+        )
+    )
+    db_session.add(
+        DocumentChunk(
+            chunk_id=chunk_id,
+            doc_id=doc_id,
+            case_id=case_id,
+            chunk_index=0,
+            page_number=1,
+            line_start=1,
+            line_end=1,
+            char_start=0,
+            char_end=20,
+            text="A stored source passage.",
+            vector_ref=str(chunk_id),
+        )
+    )
+    db_session.commit()
+
+    passages = Retriever(db_session, fake_embedder, PgVectorStore()).retrieve(
+        case_id, "stored source", limit=1
+    )
+
+    assert len(passages) == 1
+    assert passages[0]["chunk_id"] == str(chunk_id)
+    assert passages[0]["doc_id"] == str(doc_id)
+
+
 def test_missing_citations_guardrail_retries_then_fails(db_session, fake_llm):
     fake_llm.uncited = True
     case_id = uuid.uuid4()
@@ -85,3 +126,26 @@ def test_missing_citations_guardrail_retries_then_fails(db_session, fake_llm):
     assert run.failure_reason
     assert log is not None
     assert log.level == "ERROR"
+
+
+def test_grounded_generator_adds_citation_from_matched_chunk(fake_llm):
+    passage = {
+        "doc_id": str(uuid.uuid4()),
+        "page": 2,
+        "line_ref": "L4-L6",
+        "passage_text": "The delivery occurred on 01-03-2024.",
+        "chunk_id": str(uuid.uuid4()),
+    }
+    fake_llm.generate = lambda prompt: (
+        '[{"claim":"Delivery occurred","chunk_id":"'
+        + passage["chunk_id"]
+        + '"}]'
+    )
+
+    items = GroundedGenerator(fake_llm).generate("Produce evidence.", [passage])
+
+    assert items[0]["citation"] == {
+        "doc_id": passage["doc_id"],
+        "page": passage["page"],
+        "line_ref": passage["line_ref"],
+    }

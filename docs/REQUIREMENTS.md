@@ -171,8 +171,8 @@ final package and publishes via API.
 ### 7.1 Third-Party Tools (from document – details incomplete)
 | Tool | Open source / Licensed | URL | Purpose |
 |---|---|---|---|
-| LLM | [OPEN] | [OPEN] | Summarization, grounded generation |
-| Embeddings | [OPEN] | [OPEN] | Chunk embedding for RAG |
+| Azure OpenAI | Azure service | https://azure.microsoft.com/products/ai-services/openai-service | Summarization, grounded generation |
+| Azure OpenAI embeddings | Azure service | https://learn.microsoft.com/azure/ai-services/openai/concepts/understand-embeddings | Chunk embedding for RAG |
 | FastAPI | Open source | [OPEN] | API layer |
 | Vector store (local) | [OPEN] | [OPEN] | Vector index for retrieval |
 | PostgreSQL | Open source | [OPEN] | Relational Database for Shared Case State |
@@ -192,8 +192,8 @@ GitHub – `hardik-dhanani/Multi Agent Litigation Workspace`
 ## 8. Open Items (not specified in the source document)
 | # | Item | Needed by |
 |---|---|---|
-| O1 | Specific LLM provider/model | Phase 2 |
-| O2 | Embedding model | Phase 2 |
+| O1 | Azure OpenAI deployment name is configured with `OPENAI_MODEL` | Phase 2 |
+| O2 | Azure OpenAI embedding deployment name is configured with `OPENAI_EMBEDDING_MODEL` | Phase 2 |
 | O3 | Vector store product | Phase 2 |
 | O4 | OCR tool for scanned PDFs | Phase 1 |
 | O5 | Maximum upload size (for 413 behaviour) | Phase 1 |
