@@ -20,15 +20,31 @@ class WorkflowOrchestrator:
         self.document_agent = DocumentAnalystAgent(db)
         if evidence_agent is None:
             from app.config import settings
-            from app.rag.embedder import OpenAIEmbedder
-            from app.rag.grounded_generator import GroundedGenerator, OpenAILLMProvider
+            from app.rag.embedder import AzureOpenAIEmbedder
+            from app.rag.grounded_generator import AzureOpenAILLMProvider, GroundedGenerator
             from app.rag.retriever import Retriever
             from app.rag.vector_store import PgVectorStore
 
             evidence_agent = EvidenceRetrievalAgent(
                 db,
-                Retriever(db, OpenAIEmbedder(settings.embedding_model), PgVectorStore()),
-                GroundedGenerator(OpenAILLMProvider()),
+                Retriever(
+                    db,
+                    AzureOpenAIEmbedder(
+                        model=settings.openai_embedding_model,
+                        api_key=settings.azure_openai_api_key,
+                        endpoint=settings.azure_openai_endpoint,
+                        api_version=settings.openai_api_version,
+                    ),
+                    PgVectorStore(),
+                ),
+                GroundedGenerator(
+                    AzureOpenAILLMProvider(
+                        model=settings.openai_model,
+                        api_key=settings.azure_openai_api_key,
+                        endpoint=settings.azure_openai_endpoint,
+                        api_version=settings.openai_api_version,
+                    )
+                ),
             )
         self.evidence_agent = evidence_agent
 

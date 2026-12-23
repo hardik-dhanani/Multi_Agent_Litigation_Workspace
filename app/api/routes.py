@@ -334,11 +334,33 @@ const files=[];
 const events=[];
 const tabs=['Summary','Timeline','Evidence','Risk Flags','Report','Human Review','Logs'];let active='Timeline',docs=[],ran=false,queued=false,decision='',notes='',caseNotes='',finalized=false,format='Markdown',citation=null;
 const panel=document.getElementById('panel'),tabsEl=document.getElementById('tabs');
-let apiCaseId=null, apiStatus=null, apiReport=null, apiLogs=[], apiHumanReviews=[], apiEvidence=[], apiTimeline=[];
+let apiCaseId=null, apiStatus=null, apiReport=null, apiLogs=[], apiHumanReviews=[], apiEvidence=[], apiTimeline=[], workflowRefreshTimer=null;
 const documentNames={};
 async function apiRequest(path, options={}){const response=await fetch(path,options);let data=null;try{data=await response.json()}catch(error){data=null}if(!response.ok){throw new Error(data?.detail||'Request failed ('+response.status+')')}return data}
 function formatBytes(bytes){if(!bytes)return '0 KB';if(bytes<1024*1024)return Math.max(1,Math.round(bytes/1024))+' KB';return (bytes/(1024*1024)).toFixed(1)+' MB'}
-async function loadCase(caseId){try{const [status,documents,timeline,report,logs]=await Promise.all([apiRequest('/cases/'+caseId+'/status'),apiRequest('/cases/'+caseId+'/documents'),apiRequest('/cases/'+caseId+'/timeline'),apiRequest('/cases/'+caseId+'/report'),apiRequest('/cases/'+caseId+'/logs?page_size=100')]);apiStatus=status;apiTimeline=timeline.data||[];apiReport=report.data||null;apiLogs=logs.items||[];apiEvidence=apiReport?.evidence_table||[];apiHumanReviews=apiReport?.human_review_list||[];documents.documents.forEach(d=>{documentNames[d.doc_id]=d.file_name});docs=documents.documents.map(d=>[d.file_name,formatBytes(d.size_bytes),d.page_count??'—',d.status==='indexed'?'Indexed':d.status==='failed'?'Failed':'Uploaded']);renderDocs();const progress=status.progress_percent||0;document.getElementById('progress').style.width=progress+'%';document.getElementById('progressText').textContent=progress+'%';document.getElementById('status').textContent=(status.status||'pending').replaceAll('_',' ');document.getElementById('status').className='status '+(status.status==='completed'?'succeeded':status.status==='running'?'running':'pending');document.querySelectorAll('.agentcard').forEach(card=>{const name=card.querySelector('.agentname')?.textContent.toLowerCase().replaceAll(' ','_');const run=(status.agents||[]).find(a=>a.agent_name===name);if(run){const badge=card.querySelector('.status');if(badge){badge.textContent=run.status;badge.className='status '+(run.status==='succeeded'?'succeeded':run.status==='running'?'running':'pending')}}});render()}catch(error){console.error(error)}}
+async function loadCase(caseId){
+try{
+const [status,documents,timeline,report,logs]=await Promise.all([apiRequest('/cases/'+caseId+'/status'),apiRequest('/cases/'+caseId+'/documents'),apiRequest('/cases/'+caseId+'/timeline'),apiRequest('/cases/'+caseId+'/report'),apiRequest('/cases/'+caseId+'/logs?page_size=100')]);
+if(caseId!==apiCaseId)return;
+apiStatus=status;apiTimeline=timeline.data||[];apiReport=report.data||null;apiLogs=logs.items||[];apiEvidence=apiReport?.evidence_table||[];apiHumanReviews=apiReport?.human_review_list||[];
+documents.documents.forEach(d=>{documentNames[d.doc_id]=d.file_name});
+docs=documents.documents.map(d=>[d.file_name,formatBytes(d.size_bytes),d.page_count??'—',d.status==='indexed'?'Indexed':d.status==='failed'?'Failed':'Uploaded']);renderDocs();
+const progress=status.progress_percent||0;document.getElementById('progress').style.width=progress+'%';document.getElementById('progressText').textContent=progress+'%';document.getElementById('status').textContent=(status.status||'pending').replaceAll('_',' ');document.getElementById('status').className='status '+(status.status==='completed'?'succeeded':status.status==='running'?'running':'pending');
+document.querySelectorAll('.agentcard').forEach(card=>{const name=card.querySelector('.agentname')?.textContent.toLowerCase().replaceAll(' ','_').replace('_agent','');const run=(status.agents||[]).find(a=>a.agent_name===name);if(run){const badge=card.querySelector('.status');if(badge){badge.textContent=run.status;badge.className='status '+(run.status==='succeeded'?'succeeded':run.status==='running'?'running':'pending')}}});
+render();
+}catch(error){console.error(error)}
+}
+function resetCaseView(caseId){
+if(workflowRefreshTimer!==null){clearInterval(workflowRefreshTimer);workflowRefreshTimer=null}
+apiStatus=null;apiReport=null;apiLogs=[];apiHumanReviews=[];apiEvidence=[];apiTimeline=[];docs=[];files.length=0;events.length=0;
+for(const docId of Object.keys(documentNames))delete documentNames[docId];
+ran=false;queued=false;decision='';notes='';caseNotes='';finalized=false;format='Markdown';citation=null;active='Timeline';
+document.getElementById('caseId').textContent=caseId.slice(0,8);
+document.getElementById('status').textContent='Created';document.getElementById('status').className='status pending';
+document.getElementById('progress').style.width='0%';document.getElementById('progressText').textContent='0%';document.getElementById('files').value='';
+document.querySelectorAll('.agentcard .status').forEach(badge=>{badge.textContent='Pending';badge.className='status pending'});
+renderDocs();render();
+}
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function renderDocs(){document.getElementById('docCount').textContent=docs.length+' files';document.getElementById('doclist').innerHTML=docs.map(d=>'<li class="docrow"><div class="docicon">▧</div><div class="docinfo"><strong title="'+d[0]+'">'+d[0]+'</strong><small>'+d[1]+' · '+d[2]+' pages</small></div><span class="badge '+d[3].toLowerCase()+'" tabindex="'+(d[3]=='Failed'?0:-1)+'">'+d[3]+'</span></li>').join('')}
 function conflictBox(){return '<div class="conflictbox"><div>⚠</div><div class="conflictdates"><div class="conflicttitle">Conflicting settlement meeting dates</div><div>18-06-2024 (04_meeting_minutes.pdf) vs 25-06-2024 (07_witness_statement_raman.pdf)</div></div><button class="btn neutral" id="sendReview">'+(queued?'Open review':'Send to review')+'</button></div>'}
@@ -368,8 +390,23 @@ function bind(){tabsEl.queryAll='';tabsEl.querySelectorAll('.tab').forEach(b=>b.
 const send=document.getElementById('sendReview');if(send)send.onclick=()=>{queued=true;active='Human Review';render()};const rn=document.getElementById('reviewNotes');if(rn)rn.oninput=e=>notes=e.target.value;const cn=document.getElementById('caseNotes');if(cn)cn.oninput=e=>caseNotes=e.target.value;const fin=document.getElementById('finalize');if(fin)fin.onclick=async()=>{try{const decisions=[...document.querySelectorAll('.reviewitem[data-review-id]')].map(item=>{const id=item.dataset.reviewId;const selected=item.querySelector('.btn.primary')?.dataset.decision;const reviewerNotes=item.querySelector('.review-notes')?.value||null;return selected?{review_item_id:id,review_status:selected,reviewer:null,reviewer_notes:reviewerNotes}:null}).filter(Boolean);await apiRequest('/cases/'+apiCaseId+'/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decisions,case_notes:document.getElementById('caseNotes')?.value||null,finalize:true})});finalized=true;await loadCase(apiCaseId);document.getElementById('status').textContent='Finalized';document.getElementById('status').className='status succeeded';render()}catch(error){alert(error.message)}};
 document.getElementById('drop').onclick=()=>document.getElementById('files').click();
 document.getElementById('files').onchange=async e=>{if(!apiCaseId){alert('Create a case first.');e.target.value='';return}try{const form=new FormData();for(const f of e.target.files)form.append('files',f,f.name);const result=await apiRequest('/cases/'+apiCaseId+'/documents',{method:'POST',body:form});await loadCase(apiCaseId);for(const item of result.documents||[])if(item.error_message)console.warn(item.error_message);e.target.value=''}catch(error){alert(error.message)}};
-document.getElementById('runWorkflow').onclick=async()=>{if(!apiCaseId){alert('Create a case first.');return}try{await apiRequest('/cases/'+apiCaseId+'/run',{method:'POST'});ran=true;document.getElementById('status').textContent='Running';document.getElementById('status').className='status running';const timer=setInterval(()=>loadCase(apiCaseId).then(()=>{if(apiStatus&&(apiStatus.status==='completed'||apiStatus.status==='completed_with_warnings'||apiStatus.status==='failed'))clearInterval(timer)}),1500)}catch(error){alert(error.message)}};
-document.getElementById('createCase').onclick=async()=>{try{const result=await apiRequest('/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});apiCaseId=result.case_id;document.getElementById('caseId').textContent=apiCaseId.slice(0,8);docs=[];apiTimeline=[];apiEvidence=[];apiReport=null;apiLogs=[];apiHumanReviews=[];ran=false;queued=false;decision='';notes='';caseNotes='';finalized=false;active='Timeline';document.getElementById('status').textContent='Created';document.getElementById('status').className='status pending';document.getElementById('progress').style.width='0%';document.getElementById('progressText').textContent='0%';renderDocs();render();await loadCase(apiCaseId)}catch(error){alert(error.message)}};
+document.getElementById('runWorkflow').onclick=async()=>{
+if(!apiCaseId){alert('Create a case first.');return}
+const workflowCaseId=apiCaseId;
+try{
+await apiRequest('/cases/'+workflowCaseId+'/run',{method:'POST'});
+if(apiCaseId!==workflowCaseId)return;
+ran=true;document.getElementById('status').textContent='Running';document.getElementById('status').className='status running';
+const timer=setInterval(()=>loadCase(workflowCaseId).then(()=>{if(apiCaseId!==workflowCaseId||(apiStatus&&(apiStatus.status==='completed'||apiStatus.status==='completed_with_warnings'||apiStatus.status==='failed'))){clearInterval(timer);if(workflowRefreshTimer===timer)workflowRefreshTimer=null}}),1500);
+workflowRefreshTimer=timer;
+}catch(error){alert(error.message)}
+};
+document.getElementById('createCase').onclick=async()=>{
+try{
+const result=await apiRequest('/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+apiCaseId=result.case_id;resetCaseView(apiCaseId);await loadCase(apiCaseId);
+}catch(error){alert(error.message)}
+};
 }
 renderDocs();render();
 </script></body></html>'''

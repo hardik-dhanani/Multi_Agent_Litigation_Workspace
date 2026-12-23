@@ -21,6 +21,10 @@ class EvidenceRetrievalAgent(BaseAgent):
         try:
             await asyncio.sleep(0.05)
             passages = self.retriever.retrieve(case_id, "What are the key litigation facts?", limit=10)
+            if not passages:
+                raise RuntimeError(
+                    "No indexed passages were retrieved; verify the document chunks and vector index"
+                )
             items = self.guardrail.generate_with_retry(
                 "Produce key factual evidence items.", passages, self.db, case_id
             )

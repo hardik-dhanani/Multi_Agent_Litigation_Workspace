@@ -14,7 +14,14 @@ The RAG stack uses chunking, embedding, vector retrieval, grounded generation, a
 
 ## Run
 
+Configure `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `OPENAI_API_VERSION`,
+`OPENAI_MODEL`, and `OPENAI_EMBEDDING_MODEL` in `.env` (copy
+`.env.example` as a starting point). Docker Compose passes these settings to the
+API container.
+
 ```bash
+cp .env.example .env
+# Set the Azure OpenAI credentials, endpoint, API version, and deployment names in .env.
 make fixtures
 make up
 ```
@@ -37,8 +44,8 @@ make lint
 
 | Tool | License | URL | Purpose |
 |---|---|---|---|
-| OpenAI | Commercial | https://platform.openai.com/ | LLM grounded generation |
-| text-embedding-3-small | Commercial | https://platform.openai.com/docs/guides/embeddings | Text embeddings |
+| Azure OpenAI | Azure service | https://azure.microsoft.com/products/ai-services/openai-service | LLM grounded generation |
+| Azure OpenAI embeddings | Azure service | https://learn.microsoft.com/azure/ai-services/openai/concepts/understand-embeddings | Document and query embeddings |
 | pgvector | PostgreSQL License | https://github.com/pgvector/pgvector | Local vector store |
 | FastAPI | MIT | https://fastapi.tiangolo.com/ | API framework |
 | PostgreSQL | PostgreSQL License | https://www.postgresql.org/ | Shared case state |
